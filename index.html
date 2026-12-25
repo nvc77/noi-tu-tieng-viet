@@ -1272,7 +1272,7 @@ if ('serviceWorker' in navigator) {
     </div>
 
     <div class="input-row turn-actions">
-      <button type="button" id="btnSkipTurn" class="warn-btn" disabled>⏭ Bỏ qua lượt</button>
+      <button type="button" id="btnSkipTurn" class="warn-btn" disabled>⏭ Bỏ qua</button>
       <button type="button" id="btnConcede" class="concede-btn" disabled>🏳️ Nhận thua</button>
     </div>
 
@@ -2079,7 +2079,7 @@ function updateSkipButton() {
   const skips = state.skipsLeft[actor] || 0;
   const progress = (state.wordsConnected[actor] || 0) % WORDS_PER_SKIP;
   btn.disabled = !isHumanTurnNow() || skips <= 0;
-  btn.textContent = `⏭ Bỏ qua lượt (${skips}) · ${progress}/${WORDS_PER_SKIP}`;
+  btn.textContent = `⏭ Bỏ qua (${skips}) · ${progress}/${WORDS_PER_SKIP}`;
   btn.title = skips > 0
     ? `Bạn có ${skips} lượt bỏ qua`
     : `Nối đủ ${WORDS_PER_SKIP} từ ghép để nhận 1 lượt bỏ qua (hiện ${progress}/${WORDS_PER_SKIP})`;
@@ -2316,14 +2316,17 @@ function togglePause(forceState) {
   }
 }
 
-// Bỏ qua lượt: chốt chuỗi cũ tại từ hiện tại, sau đó thêm một từ khởi đầu mới.
+// Bỏ qua: giữ nguyên lượt, thêm một từ ghép mới để chính người đó nối tiếp (lịch sử chuỗi được giữ lại).
 function pickDifferentContinuationWord() {
   const currentWord = normalizePhrase(state.chain[state.chain.length - 1]?.word || "");
   const candidates = Array.from(dictionarySet).filter(word => {
     return word !== currentWord && !state.usedSet.has(word) && getSyllables(word).length === 2;
   });
   if (!candidates.length) return "";
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  // Ưu tiên từ còn nối tiếp được, vì người vừa bỏ qua sẽ phải nối chính từ này.
+  const playable = candidates.filter(word => getAvailableMoves(getSyllables(word)[1]).some(next => next !== word));
+  const pool = playable.length ? playable : candidates;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function skipCurrentTurn(actor = null, isRemote = false, receivedWord = null) {
@@ -2354,10 +2357,11 @@ function skipCurrentTurn(actor = null, isRemote = false, receivedWord = null) {
   // Không xóa các từ đã ghép: thêm từ khởi đầu mới vào cuối chuỗi làm mốc tiếp theo.
   state.chain.push({ word: nextWord, by: "system" });
   state.usedSet.add(nextWord);
-  state.currentTurn = skippingActor === "p1" ? "p2" : "p1";
   elWordInput.value = "";
   elHintsBox.innerHTML = "";
-  setFeedback(`Đã bỏ qua lượt. Chuỗi cũ dừng tại từ trước đó; từ ghép mới là "${nextWord}". Đến lượt đối thủ!`, "warn");
+  setFeedback(isRemote
+    ? `Đối thủ đã bỏ qua từ cũ. Từ ghép mới là "${nextWord}", vẫn là lượt của đối thủ.`
+    : `Đã bỏ qua. Từ ghép mới là "${nextWord}", vẫn là lượt của bạn!`, "warn");
   renderGame();
   startTimer(false);
 
