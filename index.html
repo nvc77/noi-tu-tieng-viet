@@ -316,13 +316,13 @@ select:disabled {
   display: flex;
 }
 .pause-overlay.active#startOverlay {
-  z-index: 1000;
+  z-index: 20;
   pointer-events: auto;
 }
 #startOverlay .pause-actions,
 #startOverlay #btnStartGame {
   position: relative;
-  z-index: 1001;
+  z-index: 21;
   pointer-events: auto;
 }
 #startOverlay #btnStartGame {
@@ -1297,7 +1297,7 @@ if ('serviceWorker' in navigator) {
     <p>2. Tiếng đầu của từ mới phải <strong>trùng khớp</strong> (bao gồm cả dấu thanh) với tiếng cuối của từ trước đó. Ví dụ: <em>mùa <strong>thu</strong></em> → <em><strong>thu</strong> đông</em> → <em><strong>đông</strong> lạnh</em>.</p>
     <p>3. <strong>Hệ thống điểm &amp; Combo:</strong> Trả lời nhanh trong 5 giây đầu giúp tăng chuỗi Combo (tối đa x5) để nhân điểm số.</p>
     <p>4. <strong>Kho từ vựng mở rộng tự động:</strong> Ứng dụng tích hợp sẵn kho từ ghép tiếng Việt lớn, tự động tải thêm bộ từ điển chuẩn về lưu offline trên trình duyệt, Chỉ những từ ghép <strong>có nghĩa (có trong từ điển)</strong> mới được ghép; từ vô nghĩa sẽ bị báo lỗi.</p>
-    <p>4. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt (kể cả khi không còn từ nào để nối tiếp), người tới lượt sẽ thua và ván đấu kết thúc.</p>
+    <p>5. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt (kể cả khi không còn từ nào để nối tiếp), người tới lượt sẽ thua và ván đấu kết thúc.</p>
     <div class="modal-actions">
       <button class="primary" data-close="rulesModal">Đã hiểu</button>
     </div>
