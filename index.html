@@ -1297,7 +1297,7 @@ if ('serviceWorker' in navigator) {
     <p>2. Tiếng đầu của từ mới phải <strong>trùng khớp</strong> (bao gồm cả dấu thanh) với tiếng cuối của từ trước đó. Ví dụ: <em>mùa <strong>thu</strong></em> → <em><strong>thu</strong> đông</em> → <em><strong>đông</strong> lạnh</em>.</p>
     <p>3. <strong>Hệ thống điểm &amp; Combo:</strong> Trả lời nhanh trong 5 giây đầu giúp tăng chuỗi Combo (tối đa x5) để nhân điểm số.</p>
     <p>4. <strong>Kho từ vựng mở rộng tự động:</strong> Ứng dụng tích hợp sẵn kho từ ghép tiếng Việt lớn, tự động tải thêm bộ từ điển chuẩn về lưu offline trên trình duyệt, Chỉ những từ ghép <strong>có nghĩa (có trong từ điển)</strong> mới được ghép; từ vô nghĩa sẽ bị báo lỗi.</p>
-    <p>5. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt (kể cả khi không còn từ nào để nối tiếp), người tới lượt sẽ thua và ván đấu kết thúc.</p>
+    <p>4. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt (kể cả khi không còn từ nào để nối tiếp), người tới lượt sẽ thua và ván đấu kết thúc.</p>
     <div class="modal-actions">
       <button class="primary" data-close="rulesModal">Đã hiểu</button>
     </div>
@@ -3862,6 +3862,232 @@ initializeCloudSync().catch(err => {
   console.error("Cloud initialization error:", err);
   setCloudStatus("Không thể khởi tạo đồng bộ: " + (err.message || "Lỗi"), true);
 });
+</script>
+<style>
+html.dark{--bg:#171a1f;--surface:#20242b;--surface-2:#2b3039;--text:#eceef2;--muted:#a5adba;--accent:#ff6b60;--accent-hover:#e8564c;--accent-soft:#3d2628;--ok:#4cc483;--ok-soft:#1f3529;--warn:#f0b35a;--warn-soft:#3a2f1f;--border:#3a404b;color-scheme:dark}
+html.dark .chat-log,html.dark .player-card{background:var(--surface)}
+html.dark .pause-overlay{background:rgba(23,26,31,.94)}
+html.dark #btnCloseEndModal{background:var(--surface-2)!important;border-color:var(--border)!important}
+html.dark input{background:var(--surface);color:var(--text)}
+.has-photo{background-size:cover!important;background-position:center!important}
+.avatar-photo{width:44px;height:44px;border-radius:50%}
+.x-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.x-item{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);font-size:.9rem}
+.x-ava{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;flex:none}
+</style>
+<div class="modal-backdrop" id="xModal"><div class="modal">
+<h2>🏅 Lịch sử, huy hiệu, xếp hạng</h2>
+<div class="x-row"><button data-tab="history">Lịch sử</button><button data-tab="badges">Huy hiệu</button><button data-tab="rank">Bảng xếp hạng</button></div>
+<div id="xBody"></div>
+<div class="modal-actions"><button class="primary" id="xClose">Đóng</button></div>
+</div></div>
+<script>
+/* Phần nâng cấp: chỉ bọc thêm quanh các hàm sẵn có, không đổi luật chơi. */
+(() => {
+const $ = id => document.getElementById(id);
+const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const isPhoto = v => typeof v === "string" && v.length <= 40000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v);
+function paint(el, value) {
+  const photo = isPhoto(value);
+  el.classList.toggle("has-photo", photo);
+  el.style.backgroundImage = photo ? `url("${value}")` : "";
+  el.textContent = photo ? "" : value;
+}
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+
+/* ---- Ảnh đại diện ---- */
+let pendingP2 = null;
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const c = document.createElement("canvas"), side = Math.min(img.width, img.height);
+      c.width = c.height = 128;
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, 128, 128);
+      g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(); };
+    img.src = url;
+  });
+}
+function uploader(parent, label, done) {
+  const input = add(parent, "input"); input.type = "file"; input.accept = "image/*"; input.hidden = true;
+  const btn = add(parent, "button", label); btn.type = "button"; btn.onclick = () => input.click();
+  input.onchange = () => input.files[0] && shrink(input.files[0]).then(done)
+    .catch(() => showToast("Không đọc được ảnh này."));
+}
+const _profileModal = renderProfileModal;
+renderProfileModal = function () {
+  _profileModal();
+  pendingP2 = null;
+  const grid = $("avatarGrid");
+  $("xUpload")?.remove();
+  const row = document.createElement("div"); row.id = "xUpload"; row.className = "x-row";
+  grid.after(row);
+  const preview = add(row, "span", "", "avatar-photo");
+  const show = v => { if (isPhoto(v)) paint(preview, v); };
+  show(playerProfile.p1Avatar);
+  uploader(row, "📷 Tải ảnh của bạn", v => {
+    grid.dataset.selected = v; show(v);
+    grid.querySelectorAll(".selected").forEach(x => x.classList.remove("selected"));
+  });
+  if (state.mode === "pvp") uploader(row, "📷 Ảnh Người chơi 2", v => { pendingP2 = v; showToast("Bấm Lưu hồ sơ để áp dụng."); });
+};
+$("btnSaveProfile").addEventListener("click", () => { if (pendingP2) playerProfile.p2Avatar = pendingP2; }, true);
+const _playerBar = renderPlayerBar;
+renderPlayerBar = function () {
+  _playerBar();
+  ["p1Avatar", "p2Avatar"].forEach(id => paint($(id), $(id).textContent));
+};
+const avatarOut = v => isPhoto(v) ? v : cleanText(v || "🦊", 8);
+sendHello = function () {
+  sendOnline({ type: "hello", name: cleanText(playerProfile.p1Name || "Người chơi", 20),
+    avatar: avatarOut(playerProfile.p1Avatar), rank: cleanText(getRankInfo(stats.xp).label, 40) });
+};
+const _hello = handleHello;
+handleHello = function (d) {
+  _hello(d);
+  if (isPhoto(d.avatar)) { onlineOpponent.avatar = d.avatar; renderGame(); }
+};
+
+/* ---- Sửa đồng bộ từ tự thêm: thêm trước, chỉ xoá từ đã bỏ ---- */
+syncLocalDataToCloud = async function () {
+  if (!supabaseClient || !cloudUser) return;
+  const user_id = cloudUser.id, updated_at = new Date().toISOString();
+  const check = r => { if (r.error) throw r.error; return r; };
+  const table = n => supabaseClient.from(n);
+  setCloudStatus("Đang đồng bộ dữ liệu...");
+  check(await table("profiles").upsert({ user_id, display_name: playerProfile.p1Name || "Người chơi 1",
+    avatar: playerProfile.p1Avatar || "🦊", updated_at }, { onConflict: "user_id" }));
+  check(await table("player_stats").upsert({ user_id, best_chain: stats.bestChain || 0, best_score: stats.bestScore || 0,
+    games_played: stats.gamesPlayed || 0, wins: stats.wins || 0, losses: stats.losses || 0, xp: stats.xp || 0, updated_at }, { onConflict: "user_id" }));
+  const remote = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = check(await table("custom_words").select("phrase").eq("user_id", user_id).order("phrase").range(from, from + 999));
+    remote.push(...data.map(r => r.phrase));
+    if (data.length < 1000) break;
+  }
+  const local = new Set(customWords.map(normalizePhrase).filter(Boolean)), have = new Set(remote);
+  const fresh = [...local].filter(p => !have.has(p)).map(phrase => ({ user_id, phrase }));
+  if (fresh.length) check(await table("custom_words").insert(fresh));
+  const gone = remote.filter(p => !local.has(p));
+  for (let i = 0; i < gone.length; i += 100)
+    check(await table("custom_words").delete().eq("user_id", user_id).in("phrase", gone.slice(i, i + 100)));
+  setCloudStatus("Đã đồng bộ dữ liệu lên Cloud.");
+};
+
+/* ---- Chế độ tối, đọc từ ---- */
+const opts = get("noitu_extra_opts", { dark: matchMedia("(prefers-color-scheme: dark)").matches, speak: false });
+const bar = document.querySelector(".header-actions");
+const bDark = add(bar, "button"), bSpeak = add(bar, "button"), bMore = add(bar, "button", "🏅 Huy hiệu & xếp hạng");
+function applyOpts() {
+  document.documentElement.classList.toggle("dark", opts.dark);
+  bDark.textContent = opts.dark ? "☀️ Sáng" : "🌙 Tối";
+  bSpeak.textContent = opts.speak ? "🗣 Đọc từ: Bật" : "🗣 Đọc từ: Tắt";
+}
+bDark.onclick = () => { opts.dark = !opts.dark; put("noitu_extra_opts", opts); applyOpts(); };
+bSpeak.onclick = () => { opts.speak = !opts.speak; put("noitu_extra_opts", opts); applyOpts(); };
+applyOpts();
+
+const buzz = p => navigator.vibrate?.(p);
+let lastLen = state.chain.length;
+const _render = renderGame;
+renderGame = function () {
+  _render();
+  const len = state.chain.length;
+  if (len > lastLen && len > 1 && !state.gameOver) {
+    if (opts.speak && window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(state.chain[len - 1].word);
+      u.lang = "vi-VN"; speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
+    // Chờ lượt được đổi xong rồi mới kiểm tra
+    setTimeout(() => { if (!state.gameOver && isHumanTurnNow()) buzz(60); }, 0);
+  }
+  lastLen = len;
+};
+
+/* ---- Kết thúc ván: pháo giấy, tỷ số, lịch sử ---- */
+let series = {};
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (let i = 0; i < 60; i++) {
+    const s = add(document.body, "span");
+    s.style.cssText = `position:fixed;top:-12px;left:${Math.random() * 100}vw;width:8px;height:12px;z-index:2000;pointer-events:none;background:hsl(${Math.random() * 360} 85% 55%)`;
+    s.animate([{ transform: "none" }, { transform: `translate(${Math.random() * 120 - 60}px,105vh) rotate(720deg)` }],
+      { duration: 1500 + Math.random() * 1500 }).onfinish = () => s.remove();
+  }
+}
+const _end = endGame;
+endGame = function (won, reason) {
+  _end(won, reason);
+  const { p1Won, winnerName, loserName } = state.lastOutcome;
+  // Đấu máy/online: chỉ ăn mừng khi mình thắng; 2 người cùng máy: luôn có người thắng
+  if (p1Won || state.mode === "pvp") { confetti(); buzz([100, 60, 100]); } else buzz(300);
+  const key = [state.mode, ...[winnerName, loserName].sort()].join("|");
+  const s = series[key] ||= {};
+  s[winnerName] = (s[winnerName] || 0) + 1;
+  $("xSeries")?.remove();
+  const p = document.createElement("p"); p.id = "xSeries";
+  p.textContent = `Tỷ số loạt đấu: ${winnerName} ${s[winnerName]} – ${s[loserName] || 0} ${loserName} `;
+  const again = add(p, "button", "🔁 Đấu lại"); again.onclick = () => $("btnPlayAgain").click();
+  $("endReason").after(p);
+  const list = get("noitu_history_v1", []);
+  list.unshift({ at: Date.now(), mode: state.mode, won: p1Won, winner: winnerName, loser: loserName,
+    score: state.score, words: state.chain.map(c => c.word) });
+  put("noitu_history_v1", list.slice(0, 30));
+};
+
+/* ---- Lịch sử, huy hiệu, bảng xếp hạng ---- */
+let tab = "history";
+async function show(name) {
+  tab = name;
+  const body = $("xBody"); body.textContent = "";
+  const list = get("noitu_history_v1", []);
+  if (name === "history") {
+    if (!list.length) add(body, "p", "Chơi xong một ván, lịch sử sẽ hiện ở đây.");
+    list.forEach(h => {
+      const d = add(body, "details", "", "x-item"); d.style.display = "block";
+      add(d, "summary", `${new Date(h.at).toLocaleString("vi-VN")}: ${h.winner} thắng ${h.loser} (${h.score} điểm)`);
+      add(d, "p", h.words.join(" → "));
+    });
+  } else if (name === "badges") {
+    // Chuỗi thắng tính trên 30 ván gần nhất; ván 2 người cùng máy không tính
+    let run = 0, best = 0;
+    list.filter(h => h.mode !== "pvp").forEach(h => { run = h.won ? run + 1 : 0; best = Math.max(best, run); });
+    [["🌱 Ván đầu tiên", stats.gamesPlayed, 1], ["🏆 Thắng 10 ván", stats.wins, 10], ["🔥 Thắng 5 ván liền", best, 5],
+     ["🔗 Chuỗi 20 từ", stats.bestChain, 20], ["⭐ Đạt 500 điểm", stats.bestScore, 500], ["🎖 Chơi 100 ván", stats.gamesPlayed, 100]]
+      .forEach(([label, have, need]) => add(body, "div", `${label}: ${have >= need ? "✅ đã đạt" : `${have || 0}/${need}`}`, "x-item"));
+  } else {
+    if (!supabaseClient || !cloudUser) return void add(body, "p", "Đăng nhập ở nút ☁️ Tài khoản để xem bảng xếp hạng.");
+    add(body, "p", "Đang tải...");
+    let res;
+    try { res = await supabaseClient.rpc("get_leaderboard"); } catch (error) { res = { error }; }
+    if (tab !== "rank") return;
+    body.textContent = "";
+    if (res.error) return void add(body, "p", "Chưa tải được. Hãy kiểm tra đã chạy file leaderboard.sql trên Supabase.");
+    res.data.forEach((r, i) => {
+      const row = add(body, "div", "", "x-item");
+      add(row, "strong", `${i + 1}.`);
+      paint(add(row, "span", "", "x-ava"), r.avatar || "🦊");
+      add(row, "span", `${r.display_name}: ${r.best_score} điểm, chuỗi ${r.best_chain}`);
+    });
+  }
+}
+bMore.onclick = () => { openModal("xModal"); show("history"); };
+$("xClose").onclick = () => closeModal("xModal");
+document.querySelectorAll("#xModal [data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));
+renderGame();
+})();
 </script>
 </body>
 </html>
